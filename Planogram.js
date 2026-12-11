@@ -1,6 +1,3 @@
-// Variables used by Scriptable.
-// These must be at the very top of the file. Do not edit.
-// icon-color: light-brown; icon-glyph: sf:wand.and.stars;
 // Planogram – finn varens plass i hylla (Scriptable)
 // Kjøres fra Snarveier med strekkoden som tekst-parameter. Parameter "BYTT" velger ny PDF.
 const fm = FileManager.local();
