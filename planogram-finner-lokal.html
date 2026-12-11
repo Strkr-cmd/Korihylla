@@ -20,7 +20,7 @@ video{width:100%;max-height:260px;border-radius:10px;display:none}
 </style></head><body>
 <h1>Planogram-finner</h1>
 <div class="row"><input type="file" id="f" accept="application/pdf"></div>
-<div class="row"><input type="text" id="c" placeholder="Skann strekkode eller søk på navn" autocomplete="off"><button id="go">Finn</button><button id="cam">Kamera</button><button id="pst">Lim inn</button></div>
+<div class="row"><input type="text" id="c" placeholder="Skann strekkode eller søk på navn" autocomplete="off"><button id="go">Finn</button><button id="cam">Kamera</button><button id="pic">Foto</button><input type="file" id="pf" accept="image/*" capture="environment" hidden><button id="pst">Lim inn</button></div>
 <video id="v" playsinline muted></video>
 <div id="st">Velg PDF først.</div>
 <div id="out"></div>
@@ -274,9 +274,9 @@ $('cam').onclick=async()=>{
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){st('Kamera krever https og en nettleser med kamerastøtte. Bruk skanner eller skriv inn koden.');return;}
   try{
     if('BarcodeDetector' in window){
-      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},advanced:[{focusMode:'continuous'}]}});
       v.srcObject=stream;v.style.display='block';await v.play();
-      const det=new BarcodeDetector({formats:['ean_13','ean_8','upc_a']});loop=true;st('Rett kameraet mot strekkoden …');
+      const det=new BarcodeDetector({formats:['ean_13','ean_8','upc_a']});loop=true;st('Hold strekkoden vannrett 10–20 cm fra kameraet, i godt lys …');
       while(loop){
         try{const r=await det.detect(v);if(r.length){const c=r[0].rawValue;stopCam();show(c);break;}}catch(e){}
         await new Promise(r=>setTimeout(r,200));
@@ -287,13 +287,30 @@ $('cam').onclick=async()=>{
       const Z=ZXing,h=new Map();
       h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A]);
       h.set(Z.DecodeHintType.TRY_HARDER,true);
-      zr=new Z.BrowserMultiFormatReader(h,250);
-      v.style.display='block';st('Rett kameraet mot strekkoden …');
-      await zr.decodeFromConstraints({video:{facingMode:'environment'}},v,(res)=>{
+      zr=new Z.BrowserMultiFormatReader(h,150);
+      v.style.display='block';st('Hold strekkoden vannrett 10–20 cm fra kameraet, i godt lys …');
+      await zr.decodeFromConstraints({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},advanced:[{focusMode:'continuous'}]}},v,(res)=>{
         if(res){const c=res.getText();stopCam();show(c);}
       });
     }
   }catch(err){stopCam();st('Fikk ikke tilgang til kamera: '+err.message+'. Sjekk at nettleseren har lov til å bruke kamera.');}
+};
+$('pic').onclick=()=>$('pf').click();
+$('pf').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  st('Leser strekkode fra bildet …');
+  try{
+    if(!await loadZX()){st('Kunne ikke laste strekkodeleseren (trenger nett). Skriv inn koden.');return;}
+    const bmp=await createImageBitmap(f),Z=ZXing,h=new Map();
+    h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A]);
+    h.set(Z.DecodeHintType.TRY_HARDER,true);
+    for(const W of [1600,1000,2400]){
+      const sc=Math.min(1,W/bmp.width),cv=document.createElement('canvas');cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);
+      cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+      try{const r=await new Z.BrowserMultiFormatReader(h).decodeFromImageUrl(cv.toDataURL('image/jpeg',.92));show(r.getText());return;}catch(err){}
+    }
+    st('Fant ingen strekkode i bildet. Ta bildet nærmere, rett og i godt lys.');
+  }catch(err){st('Kunne ikke lese bildet: '+err.message);}
 };
 });
 </script></body></html>
