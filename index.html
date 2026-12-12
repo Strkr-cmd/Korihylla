@@ -130,6 +130,7 @@ const $=id=>document.getElementById(id), st=t=>$('st').textContent=t;
 window.pdfReady.then(ok=>{
 if(!ok){st('Kunne ikke starte PDF-leseren: '+(window.pdfErr&&window.pdfErr.message||'ukjent feil')+'. Bruk en nyere Chrome, Edge eller Firefox.');return;}
 
+const eansIn=str=>{const o=[];for(let r of str.match(/\d{11,}/g)||[]){while(r.length>14){o.push(r.slice(0,13));r=r.slice(13);}if(r.length>=11)o.push(r);}return o;};
 const norm=s=>s.replace(/\D/g,'').replace(/^0+/,'');
 let pdf=null,pages=[];
 const OPS=pdfjsLib.OPS;
@@ -227,7 +228,7 @@ async function loadBuf(buf,name){
       const pts=[];
       for(const it of tc.items){
         const t=it.transform,rot=t[1]>0.1?-2:(t[1]<-0.1?2:1);
-        for(const d of it.str.match(/\d{11,14}/g)||[]) pts.push({e:norm(d),x:t[4]+(rot===1?1:rot),y:t[5]+(rot===1?2:-rot)});
+        for(const d of eansIn(it.str)) pts.push({e:norm(d),x:t[4]+(rot===1?1:rot),y:t[5]+(rot===1?2:-rot)});
       }
       if(!pts.length) continue;
       const rs=await rectsOf(p);
