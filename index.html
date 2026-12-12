@@ -188,9 +188,9 @@ async function sectionRects(p,vp,bars){
   if(all.length){
     const wide=all.filter(r=>r.x1-r.x0>10),H=Math.max(...(wide.length?wide:all).map(r=>r.y1-r.y0));
     if(H>=vp.height*.3){
-      const tall=all.filter(r=>r.y1-r.y0>=H*.9&&r.y1-r.y0<=H*1.05),y0=Math.min(...tall.map(r=>r.y0)),y1=Math.max(...tall.map(r=>r.y1));
-      SA=uniq(tall.filter(r=>r.x1-r.x0>10)).map(r=>({x0:r.x0,x1:r.x1,y0,y1}));
-      if(SA.length<2)SA=gaps(clus(uniq(tall.filter(r=>r.x1-r.x0<=10)).map(r=>(r.x0+r.x1)/2)),y0,y1);
+      const fr=wide.filter(r=>r.y1-r.y0>=H*.5&&r.y1-r.y0>=vp.height*.3);
+      SA=uniq(fr).map(r=>({x0:r.x0,x1:r.x1,y0:r.y0,y1:r.y1}));
+      if(SA.length<2){const tall=all.filter(r=>r.y1-r.y0>=H*.9&&r.y1-r.y0<=H*1.05&&r.x1-r.x0<=10);SA=gaps(clus(uniq(tall).map(r=>(r.x0+r.x1)/2)),Math.min(...tall.map(r=>r.y0)),Math.max(...tall.map(r=>r.y1)));}
     }
   }
   // B: korte, loddrette staver i bunnen (under nederste hullrekke)
@@ -237,10 +237,10 @@ async function loadBuf(buf,name){
       const lefts=[];
       [...new Set(bars.map(b=>Math.round(b.x0)))].sort((a,b)=>a-b).forEach(x=>{if(!lefts.length||x-lefts[lefts.length-1]>10)lefts.push(x);});
       let secs=null,yy=null;
-      try{const sr=lefts.length>1?await sectionRects(p,vp,bars):null;if(sr){secs=sr.map(r=>({x0:r.x0,x1:r.x1}));yy=[sr[0].y0,sr[0].y1];}}catch(e){}
+      try{const sr=lefts.length>1?await sectionRects(p,vp,bars):null;if(sr){secs=sr.map(r=>({x0:r.x0,x1:r.x1,y0:r.y0,y1:r.y1}));yy=[Math.min(...sr.map(r=>r.y0)),Math.max(...sr.map(r=>r.y1))];}}catch(e){}
       if(!secs)secs=lefts.map(l=>{const bs=bars.filter(b=>Math.abs(b.x0-l)<=10);return{x0:Math.min(...bs.map(b=>b.x0)),x1:Math.max(...bs.map(b=>b.x1))};});
       const single=secs.length===1; if(single) singles++;
-      if(i===2){overview={page:2,pw:vp.width,ph:vp.height,cols:secs,y0:yy?yy[0]:Math.min(...bars.map(b=>b.y0)),y1:yy?yy[1]:Math.max(...bars.map(b=>b.y1))};}
+      if(i===2||(pdf.numPages===1&&i===1)){overview={page:i,pw:vp.width,ph:vp.height,cols:secs,y0:yy?yy[0]:Math.min(...bars.map(b=>b.y0)),y1:yy?yy[1]:Math.max(...bars.map(b=>b.y1))};}
       const has=c=>pts.some(q=>inside(c,q.x,q.y,0));
       const groups={},raw=[];
       for(const q of pts){
@@ -328,7 +328,7 @@ async function ensureOv(){
   const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);
   await p.render({canvasContext:c,viewport:vp}).promise;ovCv=cv;return cv;
 }
-const colRect=(col,b)=>{const sx=b.width/overview.pw,sy=b.height/overview.ph;return[col.x0*sx,(overview.ph-overview.y1)*sy,(col.x1-col.x0)*sx,(overview.y1-overview.y0)*sy];};
+const colRect=(col,b)=>{const sx=b.width/overview.pw,sy=b.height/overview.ph,y0=col.y0??overview.y0,y1=col.y1??overview.y1;return[col.x0*sx,(overview.ph-y1)*sy,(col.x1-col.x0)*sx,(y1-y0)*sy];};
 async function makeOv(sec,z){
   const b=await ensureOv();if(!b)return null;
   const cv=document.createElement('canvas');cv.width=b.width;cv.height=b.height;cv.className='ovc';
@@ -368,7 +368,7 @@ function zFit(){
   if(!overview)return;const W=$('zmain').clientWidth,H=$('zmain').clientHeight,r=overview.pw/overview.ph;
   let w=W,h=W/r;if(h>H){h=H;w=H*r;}zst.style.width=w+'px';zst.style.height=h+'px';
 }
-function zPct(col){return{left:col.x0/overview.pw*100+'%',width:(col.x1-col.x0)/overview.pw*100+'%',top:(1-overview.y1/overview.ph)*100+'%',height:(overview.y1-overview.y0)/overview.ph*100+'%'};}
+function zPct(col){const y0=col.y0??overview.y0,y1=col.y1??overview.y1;return{left:col.x0/overview.pw*100+'%',width:(col.x1-col.x0)/overview.pw*100+'%',top:(1-y1/overview.ph)*100+'%',height:(y1-y0)/overview.ph*100+'%'};}
 function zBox(col,cls,css){const d=document.createElement('div');d.className=cls;Object.assign(d.style,zPct(col),css||{});zl.appendChild(d);return d;}
 function zRender(){
   zl.innerHTML='';
