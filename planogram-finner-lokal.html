@@ -164,33 +164,45 @@ async function rectsOf(p){
   }
   return out;
 }
-async function sectionRects(p,vp){
+async function sectionRects(p,vp,bars){
   const ol=await p.getOperatorList(),F=ol.fnArray,A=ol.argsArray,all=[];
   let m=[1,0,0,1,0,0],stk=[];
+  const thin=[],fillOps=new Set([OPS.fill,OPS.eoFill,OPS.fillStroke,OPS.eoFillStroke,OPS.closeFillStroke,OPS.closeEOFillStroke]);
   const strokes=new Set([OPS.stroke,OPS.closeStroke,OPS.fillStroke,OPS.eoFillStroke,OPS.closeFillStroke,OPS.closeEOFillStroke]);
   for(let i=0;i<F.length;i++){
     const f=F[i],a=A[i];
     if(f===OPS.save)stk.push(m);else if(f===OPS.restore){const s=stk.pop();if(s)m=s;}
     else if(f===OPS.transform)m=mul(a,m);
-    else if(f===OPS.constructPath&&strokes.has(a[0])&&a[2]&&a[2].length>=4){
+    else if(f===OPS.constructPath&&(strokes.has(a[0])||fillOps.has(a[0]))&&a[2]&&a[2].length>=4){
       const b=Array.from(a[2]),P=[[b[0],b[1]],[b[2],b[1]],[b[0],b[3]],[b[2],b[3]]].map(([x,y])=>[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]]);
       const x0=Math.min(...P.map(q=>q[0])),x1=Math.max(...P.map(q=>q[0])),y0=Math.min(...P.map(q=>q[1])),y1=Math.max(...P.map(q=>q[1]));
-      if(x1-x0<vp.width*.9&&y1-y0<vp.height*.95)all.push({x0,x1,y0,y1});
+      if(x1-x0<=6&&y1-y0>=3)thin.push({x0,x1,y0,y1});
+      if(strokes.has(a[0])&&x1-x0<vp.width*.9&&y1-y0<vp.height*.95)all.push({x0,x1,y0,y1});
     }
   }
-  if(!all.length)return null;
-  const H=Math.max(...all.map(r=>r.y1-r.y0));if(H<vp.height*.3)return null;
-  const tall=all.filter(r=>r.y1-r.y0>=H*.9);
   const uniq=(a)=>{a.sort((p,q)=>p.x0-q.x0);const o=[];for(const r of a){const l=o[o.length-1];if(l&&Math.abs(l.x0-r.x0)<2&&Math.abs(l.x1-r.x1)<2)continue;o.push(r);}return o;};
-  let secs=uniq(tall.filter(r=>r.x1-r.x0>10));
-  if(secs.length<2){
-    const st=uniq(tall.filter(r=>r.x1-r.x0<=10)).map(r=>(r.x0+r.x1)/2),cl=[];
-    st.forEach(x=>{if(!cl.length||x-cl[cl.length-1]>6)cl.push(x);});
-    secs=[];for(let j=0;j+1<cl.length;j++)if(cl[j+1]-cl[j]>10)secs.push({x0:cl[j],x1:cl[j+1],y0:Math.min(...tall.map(r=>r.y0)),y1:Math.max(...tall.map(r=>r.y1))});
+  const clus=xs=>{xs.sort((p,q)=>p-q);const cl=[];xs.forEach(x=>{if(!cl.length||x-cl[cl.length-1]>6)cl.push(x);});return cl;};
+  const gaps=(cl,y0,y1)=>{const o=[];for(let j=0;j+1<cl.length;j++)if(cl[j+1]-cl[j]>10)o.push({x0:cl[j],x1:cl[j+1],y0,y1});return o;};
+  // A: tegnede seksjonsrammer i full høyde (og stag mellom dem)
+  let SA=[];
+  if(all.length){
+    const wide=all.filter(r=>r.x1-r.x0>10),H=Math.max(...(wide.length?wide:all).map(r=>r.y1-r.y0));
+    if(H>=vp.height*.3){
+      const tall=all.filter(r=>r.y1-r.y0>=H*.9&&r.y1-r.y0<=H*1.05),y0=Math.min(...tall.map(r=>r.y0)),y1=Math.max(...tall.map(r=>r.y1));
+      SA=uniq(tall.filter(r=>r.x1-r.x0>10)).map(r=>({x0:r.x0,x1:r.x1,y0,y1}));
+      if(SA.length<2)SA=gaps(clus(uniq(tall.filter(r=>r.x1-r.x0<=10)).map(r=>(r.x0+r.x1)/2)),y0,y1);
+    }
   }
-  if(secs.length<2)return null;
-  const y0=Math.min(...tall.map(r=>r.y0)),y1=Math.max(...tall.map(r=>r.y1));
-  return secs.map(r=>({x0:r.x0,x1:r.x1,y0,y1}));
+  // B: korte, loddrette staver i bunnen (under nederste hullrekke)
+  let SB=[];
+  if(bars&&bars.length){
+    const bx0=Math.min(...bars.map(b=>b.x0)),bx1=Math.max(...bars.map(b=>b.x1)),by0=Math.min(...bars.map(b=>b.y0)),by1=Math.max(...bars.map(b=>b.y1)),HH=by1-by0;
+    const st=thin.filter(r=>r.x0>=bx0-3&&r.x1<=bx1+3&&r.y1-r.y0<HH*.3&&r.y0<=by0+2&&r.y1<=by0+Math.max(25,HH*.12)).map(r=>(r.x0+r.x1)/2);
+    const cl=clus([bx0,bx1,...st]);
+    if(cl.length>=3)SB=gaps(cl,by0,by1);
+  }
+  const best=SB.length>SA.length?SB:SA;
+  return best.length>=2?best:null;
 }
 const isW=c=>c.every(v=>v>=250), isG=c=>c.every(v=>v>=170&&v<=195);
 const inside=(c,x,y,t)=>c.x0-t<=x&&x<=c.x1+t&&c.y0-t<=y&&y<=c.y1+t;
@@ -225,7 +237,7 @@ async function loadBuf(buf,name){
       const lefts=[];
       [...new Set(bars.map(b=>Math.round(b.x0)))].sort((a,b)=>a-b).forEach(x=>{if(!lefts.length||x-lefts[lefts.length-1]>10)lefts.push(x);});
       let secs=null,yy=null;
-      try{const sr=await sectionRects(p,vp);if(sr){secs=sr.map(r=>({x0:r.x0,x1:r.x1}));yy=[sr[0].y0,sr[0].y1];}}catch(e){}
+      try{const sr=await sectionRects(p,vp,bars);if(sr){secs=sr.map(r=>({x0:r.x0,x1:r.x1}));yy=[sr[0].y0,sr[0].y1];}}catch(e){}
       if(!secs)secs=lefts.map(l=>{const bs=bars.filter(b=>Math.abs(b.x0-l)<=10);return{x0:Math.min(...bs.map(b=>b.x0)),x1:Math.max(...bs.map(b=>b.x1))};});
       const single=secs.length===1; if(single) singles++;
       if(i===2){overview={page:2,pw:vp.width,ph:vp.height,cols:secs,y0:yy?yy[0]:Math.min(...bars.map(b=>b.y0)),y1:yy?yy[1]:Math.max(...bars.map(b=>b.y1))};}
