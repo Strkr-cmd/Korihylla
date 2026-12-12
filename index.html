@@ -32,14 +32,37 @@ canvas{width:100%;height:auto;border-radius:6px;background:#fff}
 #vbar button,.vn{background:rgba(20,20,20,.72);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:12px;padding:10px 14px;font-size:16px}
 .vn{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:64px;font-size:30px;padding:0;z-index:2}
 #vl{left:6px}#vr{right:6px}
+#zw{position:fixed;inset:0;background:#111;color:#fff;z-index:60;display:flex;flex-direction:column}
+#zw[hidden]{display:none}
+#zbar{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 8px;background:#000}
+#zt{flex:1;font-size:16px;font-weight:600}
+#zw button{background:rgba(60,60,60,.9);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:10px;padding:9px 13px;font-size:15px}
+#zw button.pri{background:#0b5fff;border-color:#0b5fff}
+#zmain{flex:1;min-height:0;position:relative}
+#zst{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+#zcv{display:block;width:100%;height:100%;border-radius:0}
+#zl{position:absolute;inset:0;touch-action:none;cursor:crosshair}
+#zl div{position:absolute;pointer-events:none}
+.zcol{border:1px dashed rgba(0,0,0,.35)}
+.zlab{font-weight:700;font-size:15px;padding:2px 5px;border-radius:4px;color:#fff;white-space:nowrap}
+.zsel{background:rgba(255,235,0,.35);border:3px solid #ffd400}
+#zpn{padding:10px 12px calc(env(safe-area-inset-bottom,0px) + 10px);background:#000;display:flex;flex-direction:column;gap:8px}
+#zh{font-size:14px;color:#cfcfcf}
+#zchips{display:flex;gap:8px;flex-wrap:wrap}
+#zchips button{border-width:2px}
+#zform{display:flex;gap:8px;flex-wrap:wrap}
+#zform[hidden]{display:none}
+#znm{flex:1;min-width:140px;font:inherit;padding:9px;border-radius:10px;border:1px solid #888;background:#222;color:#fff}
+.ovc{width:100%;max-width:560px;margin:0 0 8px;display:block;border:1px solid #bbb}
 video{width:100%;max-height:260px;border-radius:10px;display:none}
 </style></head><body>
 <h1>Planogram-finner</h1>
 <div class="row"><input type="file" id="f" accept="application/pdf"></div>
-<div class="row"><input type="text" id="c" placeholder="Skann strekkode eller søk på navn" autocomplete="off"><button id="go">Finn</button><button id="cam">Kamera</button><button id="pic">Foto</button><input type="file" id="pf" accept="image/*" capture="environment" hidden><button id="pst">Lim inn</button></div>
+<div class="row"><input type="text" id="c" placeholder="Skann strekkode eller søk på navn" autocomplete="off"><button id="go">Finn</button><button id="cam">Kamera</button><button id="pic">Foto</button><input type="file" id="pf" accept="image/*" capture="environment" hidden><button id="pst">Lim inn</button><button id="zn">Soner</button></div>
 <video id="v" playsinline muted></video>
 <div id="st">Velg PDF først.</div>
 <div id="out"></div>
+<div id="zw" hidden><div id="zbar"><span id="zt">Soner på side 2</span><button id="zx">Lukk ✕</button></div><div id="zmain"><div id="zst"><canvas id="zcv"></canvas><div id="zl"></div></div></div><div id="zpn"><div id="zh"></div><div id="zchips"></div><div id="zform" hidden><input id="znm" placeholder="Navn på sonen (f.eks. Kjøl)" maxlength="40" autocomplete="off"><button id="zs" class="pri">Lagre</button><button id="zd">Slett</button><button id="zc2">Avbryt</button></div></div></div>
 <div id="vw" hidden><div id="vbar"><span id="vt"></span><button id="vx">Lukk ✕</button></div><div id="vst"><canvas id="vc"></canvas></div><button class="vn" id="vl" aria-label="Forrige">‹</button><button class="vn" id="vr" aria-label="Neste">›</button></div>
 <script>
 window.pdfReady=new Promise(r=>{window.__ok=()=>r(true);setTimeout(()=>r(false),20000);});
@@ -146,11 +169,14 @@ const inside=(c,x,y,t)=>c.x0-t<=x&&x<=c.x1+t&&c.y0-t<=y&&y<=c.y1+t;
 
 const DB=()=>new Promise((ok,no)=>{const r=indexedDB.open('planogram',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
 const dbGet=async()=>{try{const d=await DB();return await new Promise(ok=>{const q=d.transaction('k').objectStore('k').get('pdf');q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null);});}catch(e){return null;}};
+const dbGetK=async k=>{try{const d=await DB();return await new Promise(ok=>{const q=d.transaction('k').objectStore('k').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null);});}catch(e){return null;}};
+const dbPutK=async(k,v)=>{try{const d=await DB();await new Promise(ok=>{const t=d.transaction('k','readwrite');t.objectStore('k').put(v,k);t.oncomplete=ok;t.onerror=()=>{window.dbErr=1;ok();};});}catch(e){window.dbErr=1;}};
+let zones=[],overview=null,curName='',ovCv=null;
 const dbPut=async v=>{try{const d=await DB();await new Promise(ok=>{const t=d.transaction('k','readwrite');t.objectStore('k').put(v,'pdf');t.oncomplete=ok;t.onerror=()=>{window.dbErr=1;ok();};});}catch(e){window.dbErr=1;}};
 $('f').onchange=async e=>{const file=e.target.files[0];if(!file)return;const buf=await file.arrayBuffer();await dbPut({name:file.name,buf});loadBuf(buf,file.name);};
 const names=new Map();
 async function loadBuf(buf,name){
-  names.clear();st('Leser PDF …'); $('out').innerHTML='';
+  names.clear();overview=null;ovCv=null;curName=name;zones=(await dbGetK('zones:'+name))||[];st('Leser PDF …'); $('out').innerHTML='';
   try{
     pdf=await pdfjsLib.getDocument({data:buf}).promise;
     pages=[]; let singles=0;
@@ -171,6 +197,8 @@ async function loadBuf(buf,name){
       const lefts=[];
       [...new Set(bars.map(b=>Math.round(b.x0)))].sort((a,b)=>a-b).forEach(x=>{if(!lefts.length||x-lefts[lefts.length-1]>10)lefts.push(x);});
       const single=lefts.length===1; if(single) singles++;
+      if(i===2){const cols=lefts.map(l=>{const bs=bars.filter(b=>Math.abs(b.x0-l)<=10);return{x0:Math.min(...bs.map(b=>b.x0)),x1:Math.max(...bs.map(b=>b.x1))};});
+        overview={page:2,pw:vp.width,ph:vp.height,cols,y0:Math.min(...bars.map(b=>b.y0)),y1:Math.max(...bars.map(b=>b.y1))};}
       const has=c=>pts.some(q=>inside(c,q.x,q.y,0));
       const groups={},raw=[];
       for(const q of pts){
@@ -242,7 +270,31 @@ async function renderHit(h,scale,maxPx){
   R(h.box,'rgba(255,0,0,.22)','#e00',5);
   return cv;
 }
-const hitTitle=h=>`Seksjon ${h.sec} · hylle ${h.shelf} · produkt ${h.pos}`+(names.get(h.e)?` — ${names.get(h.e)} · …${h.e.slice(-4)}`:'');
+const PAL=['#2f6fd6','#e08a1e','#2e9e5b','#8b5fd0','#d6458a','#14a8b8'];
+function zoneOf(sec){const z=zones.find(z=>z.secs.includes(sec));if(!z)return null;const s=[...z.secs].sort((a,b)=>a-b);return{z,local:s.indexOf(sec)+1};}
+function secInfo(h){
+  const zi=zoneOf(h.sec),N=overview?overview.cols.length:0;
+  const total=N?`seksjon ${h.sec} av ${N} totalt`:`seksjon ${h.sec} totalt`;
+  return zi?{main:`Seksjon ${zi.local} i ${zi.z.name}`,sub:total,zi}:{main:`Seksjon ${h.sec}`,sub:'',zi:null};
+}
+const hitTitle=h=>{const t=secInfo(h);return `${t.main} · hylle ${h.shelf} · produkt ${h.pos}`+(names.get(h.e)?` — ${names.get(h.e)} · …${h.e.slice(-4)}`:'')+(t.sub?` (${t.sub})`:'');};
+async function ensureOv(){
+  if(ovCv||!overview)return ovCv;
+  const p=await pdf.getPage(overview.page),sc=Math.min(2400/overview.pw,Math.sqrt(9e6/(overview.pw*overview.ph))),vp=p.getViewport({scale:sc});
+  const cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
+  const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);
+  await p.render({canvasContext:c,viewport:vp}).promise;ovCv=cv;return cv;
+}
+const colRect=(col,b)=>{const sx=b.width/overview.pw,sy=b.height/overview.ph;return[col.x0*sx,(overview.ph-overview.y1)*sy,(col.x1-col.x0)*sx,(overview.y1-overview.y0)*sy];};
+async function makeOv(sec,z){
+  const b=await ensureOv();if(!b)return null;
+  const cv=document.createElement('canvas');cv.width=b.width;cv.height=b.height;cv.className='ovc';
+  const c=cv.getContext('2d');c.drawImage(b,0,0);const lw=Math.max(3,b.width/330);
+  z.secs.forEach(s=>{const col=overview.cols[s-1];if(!col)return;const[x,y,w,h]=colRect(col,b);c.fillStyle=z.color+'55';c.fillRect(x,y,w,h);c.strokeStyle=z.color;c.lineWidth=lw;c.strokeRect(x,y,w,h);});
+  const f=overview.cols[Math.min(...z.secs)-1];if(f){const[x,y]=colRect(f,b);c.fillStyle=z.color;c.font='bold '+Math.round(b.width/42)+'px sans-serif';c.fillText(z.name,x+lw*2,y+b.width/42+lw);}
+  const col=overview.cols[sec-1];if(col){const[x,y,w,h]=colRect(col,b);c.strokeStyle='#e62020';c.lineWidth=lw*2;c.strokeRect(x,y,w,h);}
+  return cv;
+}
 async function show(code){
   if(!pdf){st('Velg PDF først.');return;}
   const out=$('out'); out.innerHTML='';
@@ -253,14 +305,81 @@ async function show(code){
   for(let i=0;i<hits.length;i++){
     const h=hits[i];
     const d=document.createElement('div'); d.className='card';
-    d.innerHTML=`<div class="hd"><h2>Seksjon ${h.sec} · hylle ${h.shelf} · produkt ${h.pos}</h2><button type="button">Fullskjerm ⤢</button></div>`;
-    if(names.get(h.e)){const nm=document.createElement('div');nm.style.marginBottom='8px';nm.textContent=names.get(h.e)+' · …'+h.e.slice(-4);d.appendChild(nm);}
+    const t=secInfo(h);
+    d.innerHTML=`<div class="hd"><h2></h2><button type="button">Fullskjerm ⤢</button></div>`;
+    d.querySelector('h2').textContent=`${t.main} · hylle ${h.shelf} · produkt ${h.pos}`;
+    const nmTxt=(names.get(h.e)?names.get(h.e)+' · …'+h.e.slice(-4):'')+(t.sub?(names.get(h.e)?' · ':'')+'('+t.sub+')':'');
+    if(nmTxt){const nm=document.createElement('div');nm.style.marginBottom='8px';nm.textContent=nmTxt;d.appendChild(nm);}
     out.appendChild(d);
+    if(t.zi){try{const ov=await makeOv(h.sec,t.zi.z);if(ov)d.appendChild(ov);}catch(e){}}
     const cv=await renderHit(h,3,10e6);curCvs[i]=cv;d.appendChild(cv);
     cv.style.cursor='zoom-in';cv.onclick=()=>openViewer(i);d.querySelector('button').onclick=()=>openViewer(i);
   }
   d_scroll();
 }
+// ---------- Soneeditor ----------
+const zw=$('zw'),zl=$('zl'),zst=$('zst');
+let zSel=[],zEdit=null;
+const secsText=a=>{a=[...a].sort((x,y)=>x-y);const r=[];for(let i=0;i<a.length;){let j=i;while(j+1<a.length&&a[j+1]===a[j]+1)j++;r.push(j>i?`${a[i]}–${a[j]}`:`${a[i]}`);i=j+1;}return r.join(', ');};
+function zFit(){
+  if(!overview)return;const W=$('zmain').clientWidth,H=$('zmain').clientHeight,r=overview.pw/overview.ph;
+  let w=W,h=W/r;if(h>H){h=H;w=H*r;}zst.style.width=w+'px';zst.style.height=h+'px';
+}
+function zPct(col){return{left:col.x0/overview.pw*100+'%',width:(col.x1-col.x0)/overview.pw*100+'%',top:(1-overview.y1/overview.ph)*100+'%',height:(overview.y1-overview.y0)/overview.ph*100+'%'};}
+function zBox(col,cls,css){const d=document.createElement('div');d.className=cls;Object.assign(d.style,zPct(col),css||{});zl.appendChild(d);return d;}
+function zRender(){
+  zl.innerHTML='';
+  overview.cols.forEach(c=>zBox(c,'zcol'));
+  zones.forEach(z=>{z.secs.forEach(s=>{const c=overview.cols[s-1];if(c)zBox(c,'',{background:z.color+'59',border:'2px solid '+z.color});});
+    const f=overview.cols[Math.min(...z.secs)-1];if(f){const l=zBox(f,'zlab',{background:z.color,height:'auto',width:'auto',maxWidth:zPct(f).width});l.textContent=z.name;}});
+  zSel.forEach(s=>{const c=overview.cols[s-1];if(c)zBox(c,'zsel');});
+  const ch=$('zchips');ch.innerHTML='';
+  zones.forEach(z=>{const b=document.createElement('button');b.textContent=`${z.name} · seksjon ${secsText(z.secs)}`;b.style.borderColor=z.color;b.onclick=()=>zPick(z);ch.appendChild(b);});
+  $('zform').hidden=!zSel.length;$('zd').style.display=zEdit?'':'none';
+  $('zh').textContent=zSel.length?`Valgt: seksjon ${secsText(zSel)}. ${zEdit?'Endre navn eller velg nye seksjoner ved å dra.':'Gi sonen et navn og trykk Lagre.'}`:(zones.length?'Dra over seksjonene du vil samle i en ny sone, eller trykk på en sone for å endre den.':'Dra over seksjonene (eller trykk på én) som hører til en sone.');
+}
+function zPick(z){zEdit=z.id;zSel=[...z.secs];$('znm').value=z.name;zRender();}
+async function zOpen(){
+  if(!pdf){st('Velg PDF først.');return;}
+  if(!overview){st('Fant ikke side 2 med seksjoner i denne PDF-en, så soner kan ikke merkes.');return;}
+  zw.hidden=false;document.body.style.overflow='hidden';zSel=[];zEdit=null;$('znm').value='';
+  zFit();const b=await ensureOv();const cv=$('zcv');cv.width=b.width;cv.height=b.height;cv.getContext('2d').drawImage(b,0,0);zRender();
+}
+function zClose(){zw.hidden=true;document.body.style.overflow='';}
+async function zSave(){
+  const name=$('znm').value.trim();if(!name||!zSel.length){$('zh').textContent='Skriv et navn først.';return;}
+  let z=zEdit?zones.find(x=>x.id===zEdit):null;
+  if(!z){z={id:Date.now(),color:PAL[zones.length%PAL.length],secs:[]};zones.push(z);}
+  z.name=name;z.secs=[...zSel].sort((a,b)=>a-b);
+  zones.forEach(o=>{if(o!==z)o.secs=o.secs.filter(s=>!z.secs.includes(s));});
+  zones=zones.filter(o=>o.secs.length);
+  await dbPutK('zones:'+curName,zones);
+  zSel=[];zEdit=null;$('znm').value='';zRender();
+}
+async function zDel(){if(!zEdit)return;zones=zones.filter(o=>o.id!==zEdit);await dbPutK('zones:'+curName,zones);zSel=[];zEdit=null;$('znm').value='';zRender();}
+$('zn').onclick=zOpen;$('zx').onclick=zClose;$('zs').onclick=zSave;$('zd').onclick=zDel;
+$('zc2').onclick=()=>{zSel=[];zEdit=null;$('znm').value='';zRender();};
+$('znm').onkeydown=e=>{if(e.key==='Enter')zSave();};
+addEventListener('resize',()=>{if(!zw.hidden)zFit();});
+let zDrag=null;
+const zNx=e=>{const r=zl.getBoundingClientRect();return Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));};
+function zCalc(a,b){
+  const lo=Math.min(a,b),hi=Math.max(a,b),res=[];
+  overview.cols.forEach((c,i)=>{const x0=c.x0/overview.pw,x1=c.x1/overview.pw;
+    if(hi-lo<0.012){if(a>=x0&&a<=x1)res.push(i+1);}
+    else{const ov=Math.min(hi,x1)-Math.max(lo,x0);if(ov>=(x1-x0)*0.5)res.push(i+1);}});
+  return res;
+}
+zl.addEventListener('pointerdown',e=>{zl.setPointerCapture(e.pointerId);zDrag={a:zNx(e),moved:false};});
+zl.addEventListener('pointermove',e=>{if(!zDrag)return;const b=zNx(e);if(Math.abs(b-zDrag.a)>=0.012)zDrag.moved=true;if(zDrag.moved){zSel=zCalc(zDrag.a,b);zRender();}});
+zl.addEventListener('pointerup',e=>{
+  if(!zDrag)return;const d=zDrag;zDrag=null;const b=zNx(e);
+  if(d.moved){zSel=zCalc(d.a,b);if(!zSel.length){zEdit=null;}zRender();return;}
+  const hit=zCalc(d.a,d.a);if(!hit.length)return;
+  const z=zones.find(o=>o.secs.includes(hit[0]));
+  if(z)zPick(z);else{zEdit=null;zSel=hit;$('znm').value='';zRender();}
+});
+zl.addEventListener('pointercancel',()=>{zDrag=null;});
 // ---------- Fullskjermvisning ----------
 const V={i:0,s:1,x:0,y:0,fw:0,fh:0,tok:0,hi:{}};
 const vw=$('vw'),vst=$('vst'),vc=$('vc');
