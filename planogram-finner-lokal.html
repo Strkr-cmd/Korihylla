@@ -354,7 +354,6 @@ async function show(code){
     const nmTxt=(names.get(h.e)?names.get(h.e)+' · …'+h.e.slice(-4):'')+(t.sub?(names.get(h.e)?' · ':'')+'('+t.sub+')':'');
     if(nmTxt){const nm=document.createElement('div');nm.style.marginBottom='8px';nm.textContent=nmTxt;d.appendChild(nm);}
     out.appendChild(d);
-    if(t.zi){try{const ov=await makeOv(h.sec,t.zi.z);if(ov)d.appendChild(ov);}catch(e){}}
     const cv=await renderHit(h,3,10e6);curCvs[i]=cv;d.appendChild(cv);
     cv.style.cursor='zoom-in';cv.onclick=()=>openViewer(i);d.querySelector('button').onclick=()=>openViewer(i);
   }
